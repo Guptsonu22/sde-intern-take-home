@@ -79,6 +79,10 @@ describe('GET /tools Discovery, Descriptions, and JSON Schema Validation', () =>
         expect(paramSchema.type).toBe('string');
         expect(typeof paramSchema.description).toBe('string');
         expect(paramSchema.description.length).toBeGreaterThan(10);
+        if (!paramSchema.enum) {
+          expect(typeof paramSchema.maxLength).toBe('number');
+          expect(paramSchema.maxLength).toBeGreaterThan(0);
+        }
         if (tool.input_schema.required.includes(paramName)) {
           expect(paramSchema.minLength).toBe(1);
         }
@@ -146,13 +150,15 @@ describe('GET /tools Discovery, Descriptions, and JSON Schema Validation', () =>
       const desc = tool.description.toLowerCase();
       expect(desc).toContain('purpose:');
       expect(desc).toContain('when to call:');
+      expect(desc).toContain('when not to call:');
       expect(desc).toContain('required arguments:');
       expect(desc).toContain('optional arguments:');
-      expect(desc).toContain('expected output:');
+      expect(desc).toContain('valid values:');
       expect(desc).toContain('permissions');
+      expect(desc).toContain('expected output:');
+      expect(desc).toContain('errors:');
       expect(desc).toContain('state change:');
-      expect(desc).toContain('clarification');
-      expect(desc).toContain('never');
+      expect(desc).toContain('clarification:');
     }
 
     expect(byName.get('list_students').description).toMatch(/accessible|authorized/i);

@@ -8,8 +8,11 @@ const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation')
 
 const listSessionsArgsSchema = z
   .object({
-    student_id: requiredNonEmptyString('student_id'),
-    status: z.string({ invalid_type_error: 'status must be a string.' }).optional()
+    student_id: requiredNonEmptyString('student_id', 64),
+    status: z
+      .string({ invalid_type_error: 'status must be a string.' })
+      .max(32, 'status must be at most 32 characters.')
+      .optional()
   })
   .strict();
 

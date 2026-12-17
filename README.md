@@ -16,7 +16,7 @@ npm start
 ```
 
 Starts the server on `http://localhost:3000` (override with `PORT`).  
-**Tests & Validation:** `npm test` (`117` tests across `14` suites) | `npm run validate-data`
+**Tests & Validation:** `npm test` (`125` tests across `15` suites) | `npm run validate-data`
 
 ## API Endpoints & Examples
 

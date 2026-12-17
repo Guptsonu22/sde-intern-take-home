@@ -7,9 +7,10 @@ const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation')
 
 const logFeedbackArgsSchema = z
   .object({
-    student_id: requiredNonEmptyString('student_id'),
+    student_id: requiredNonEmptyString('student_id', 64),
     text: z
       .string({ required_error: 'text is required.', invalid_type_error: 'text must be a string.' })
+      .max(5000, 'text must be at most 5000 characters.')
       .refine((val) => val.trim().length > 0, { message: 'text must not be empty.' })
   })
   .strict();

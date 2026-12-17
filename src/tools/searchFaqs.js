@@ -1,11 +1,12 @@
 const { z } = require('zod');
 const { authenticateCaller } = require('../services/authorizationService');
 const { dataService } = require('../services/dataService');
+const { normalizeCalendarDate } = require('../utils/dateUtils');
 const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const searchFaqsArgsSchema = z
   .object({
-    query: requiredNonEmptyString('query')
+    query: requiredNonEmptyString('query', 500)
   })
   .strict();
 
@@ -95,7 +96,11 @@ function buildFaqIndex(faqs, role) {
   for (const faq of visible) {
     const key = faq.question.trim().toLowerCase();
     const existing = latestByQuestion.get(key);
-    if (!existing || faq.updated_at > existing.updated_at) {
+    const faqDate = normalizeCalendarDate(faq.updated_at)?.isoDate || String(faq.updated_at || '');
+    const existingDate = existing
+      ? normalizeCalendarDate(existing.updated_at)?.isoDate || String(existing.updated_at || '')
+      : '';
+    if (!existing || faqDate > existingDate) {
       latestByQuestion.set(key, faq);
     }
   }

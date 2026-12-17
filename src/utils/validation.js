@@ -1,14 +1,15 @@
 const { z } = require('zod');
 const { invalidRequest } = require('./errors');
 
-function requiredNonEmptyString(fieldName) {
+function requiredNonEmptyString(fieldName, maxLength = 5000) {
   return z
     .string({
       required_error: `${fieldName} is required.`,
       invalid_type_error: `${fieldName} must be a string.`
     })
     .trim()
-    .min(1, `${fieldName} must not be empty.`);
+    .min(1, `${fieldName} must not be empty.`)
+    .max(maxLength, `${fieldName} must be at most ${maxLength} characters.`);
 }
 
 function parseToolArgs(schema, args, toolName) {

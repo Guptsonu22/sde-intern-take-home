@@ -8,9 +8,9 @@ const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation')
 
 const escalateArgsSchema = z
   .object({
-    student_id: requiredNonEmptyString('student_id'),
-    reason: requiredNonEmptyString('reason'),
-    summary: requiredNonEmptyString('summary')
+    student_id: requiredNonEmptyString('student_id', 64),
+    reason: requiredNonEmptyString('reason', 200),
+    summary: requiredNonEmptyString('summary', 5000)
   })
   .strict();
 

@@ -6,7 +6,7 @@ const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation')
 
 const getRoadmapArgsSchema = z
   .object({
-    student_id: requiredNonEmptyString('student_id')
+    student_id: requiredNonEmptyString('student_id', 64)
   })
   .strict();
 

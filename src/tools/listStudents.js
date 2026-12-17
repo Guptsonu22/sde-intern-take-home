@@ -5,7 +5,10 @@ const { parseToolArgs } = require('../utils/validation');
 
 const listStudentsArgsSchema = z
   .object({
-    name: z.string({ invalid_type_error: 'name must be a string.' }).optional()
+    name: z
+      .string({ invalid_type_error: 'name must be a string.' })
+      .max(120, 'name must be at most 120 characters.')
+      .optional()
   })
   .strict();
 

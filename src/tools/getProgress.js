@@ -7,9 +7,15 @@ const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation')
 
 const getProgressArgsSchema = z
   .object({
-    student_id: requiredNonEmptyString('student_id'),
-    from: z.string({ invalid_type_error: 'from must be a date string.' }).optional(),
-    to: z.string({ invalid_type_error: 'to must be a date string.' }).optional()
+    student_id: requiredNonEmptyString('student_id', 64),
+    from: z
+      .string({ invalid_type_error: 'from must be a date string.' })
+      .max(32, 'from must be at most 32 characters.')
+      .optional(),
+    to: z
+      .string({ invalid_type_error: 'to must be a date string.' })
+      .max(32, 'to must be at most 32 characters.')
+      .optional()
   })
   .strict();
 

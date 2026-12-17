@@ -15,8 +15,8 @@ const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation')
 
 const rescheduleArgsSchema = z
   .object({
-    session_id: requiredNonEmptyString('session_id'),
-    new_datetime: requiredNonEmptyString('new_datetime')
+    session_id: requiredNonEmptyString('session_id', 64),
+    new_datetime: requiredNonEmptyString('new_datetime', 64)
   })
   .strict();
 

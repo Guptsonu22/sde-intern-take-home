@@ -80,7 +80,7 @@ class DataService {
     this.coaches = readJsonFile(this.dataDir, 'coaches.json');
     this.roadmaps = readJsonFile(this.dataDir, 'roadmaps.json');
     const rawSessions = readJsonFile(this.dataDir, 'sessions.json');
-    this.progressLogs = readJsonFile(this.dataDir, 'progress_logs.json');
+    const rawProgressLogs = readJsonFile(this.dataDir, 'progress_logs.json');
     this.faqs = readJsonFile(this.dataDir, 'faqs.json');
 
     // Deduplicate sessions by normalized session_id (e.g. duplicate S057 in sessions.json)
@@ -96,18 +96,46 @@ class DataService {
       this.sessionsById.set(sid, copy);
     }
 
-    this.studentsById = new Map(
-      this.students.map((s) => [normalizeId(s.student_id), deepClone(s)])
-    );
-    this.parentsById = new Map(
-      this.parents.map((p) => [normalizeId(p.parent_id), deepClone(p)])
-    );
-    this.coachesById = new Map(
-      this.coaches.map((c) => [normalizeId(c.coach_id), deepClone(c)])
-    );
-    this.roadmapsByStudentId = new Map(
-      this.roadmaps.map((r) => [normalizeId(r.student_id), deepClone(r)])
-    );
+    // Deduplicate progress logs by normalized log_id while preserving first occurrence
+    this.progressLogs = [];
+    const seenLogIds = new Set();
+    for (const entry of rawProgressLogs) {
+      const lid = normalizeId(entry.log_id);
+      if (!lid || seenLogIds.has(lid)) {
+        continue;
+      }
+      seenLogIds.add(lid);
+      this.progressLogs.push(deepClone(entry));
+    }
+
+    this.studentsById = new Map();
+    for (const s of this.students) {
+      const sid = normalizeId(s.student_id);
+      if (sid && !this.studentsById.has(sid)) {
+        this.studentsById.set(sid, deepClone(s));
+      }
+    }
+    this.parentsById = new Map();
+    for (const p of this.parents) {
+      const pid = normalizeId(p.parent_id);
+      if (pid && !this.parentsById.has(pid)) {
+        this.parentsById.set(pid, deepClone(p));
+      }
+    }
+    this.coachesById = new Map();
+    for (const c of this.coaches) {
+      const cid = normalizeId(c.coach_id);
+      if (cid && !this.coachesById.has(cid)) {
+        this.coachesById.set(cid, deepClone(c));
+      }
+    }
+    this.roadmapsByStudentId = new Map();
+    for (const r of this.roadmaps) {
+      const sid = normalizeId(r.student_id);
+      if (sid && !this.roadmapsByStudentId.has(sid)) {
+        this.roadmapsByStudentId.set(sid, deepClone(r));
+      }
+    }
   }
 
   /**
