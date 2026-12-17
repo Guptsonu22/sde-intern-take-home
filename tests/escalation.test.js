@@ -1,24 +1,34 @@
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { ACTION_LOG_PATH } = require('../src/config/config');
+const { DATA_DIR } = require('../src/config/config');
 const sampleCalls = require('../data/sample_calls.json');
 
-function readLogLines() {
-  const raw = fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim();
-  return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
-}
-
 describe('Tool 7: escalate_to_coach', () => {
+  let tmpRoot;
+  let tmpDataDir;
+  let tmpLogPath;
   let app;
 
+  function readLogLines() {
+    const raw = fs.readFileSync(tmpLogPath, 'utf8').trim();
+    return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
+  }
+
   beforeEach(async () => {
-    app = createApp();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alcovia-esc-'));
+    tmpDataDir = path.join(tmpRoot, 'data');
+    tmpLogPath = path.join(tmpRoot, 'actions_log.jsonl');
+    fs.cpSync(DATA_DIR, tmpDataDir, { recursive: true });
+    fs.writeFileSync(tmpLogPath, '', 'utf8');
+    app = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
     await request(app).post('/reset');
   });
 
-  afterAll(async () => {
-    await request(app).post('/reset');
+  afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   test('matches sample_calls.json expected response and writes action log', async () => {
@@ -55,7 +65,10 @@ describe('Tool 7: escalate_to_coach', () => {
       });
 
     expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('forbidden');
+    expect(res.body).toEqual({
+      ok: false,
+      error: { code: 'forbidden', message: expect.any(String) }
+    });
     expect(readLogLines()).toHaveLength(0);
   });
 
@@ -82,18 +95,15 @@ describe('Tool 7: escalate_to_coach', () => {
     expect(readLogLines()).toHaveLength(0);
   });
 
-  test('refuses escalation without inventing a coach if assigned coach is missing or invalid', async () => {
-    const { dataService } = require('../src/services/dataService');
-    const originalGetStudent = dataService.getStudent.bind(dataService);
-    const spy = jest.spyOn(dataService, 'getStudent').mockImplementation((id) => {
-      const student = originalGetStudent(id);
-      if (student && id === 'ST009') {
-        return { ...student, coach_id: null };
-      }
-      return student;
-    });
+  test('refuses escalation without inventing a coach when isolated dataset student has missing coach_id', async () => {
+    const studentsPath = path.join(tmpDataDir, 'students.json');
+    const studentsCopy = JSON.parse(fs.readFileSync(studentsPath, 'utf8'));
+    const st009 = studentsCopy.find((s) => s.student_id === 'ST009');
+    st009.coach_id = null;
+    fs.writeFileSync(studentsPath, JSON.stringify(studentsCopy, null, 2), 'utf8');
 
-    const res = await request(app)
+    const isolatedApp = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
+    const res = await request(isolatedApp)
       .post('/tools/escalate_to_coach')
       .send({
         caller_id: 'P009',
@@ -101,10 +111,11 @@ describe('Tool 7: escalate_to_coach', () => {
         args: { student_id: 'ST009', reason: 'support', summary: 'Need coach assistance.' }
       });
 
-    spy.mockRestore();
-
     expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('not_found');
+    expect(res.body).toEqual({
+      ok: false,
+      error: { code: 'not_found', message: expect.any(String) }
+    });
     expect(readLogLines()).toHaveLength(0);
   });
 });

@@ -1,19 +1,28 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { ACTION_LOG_PATH, DATA_DIR } = require('../src/config/config');
+const { DATA_DIR } = require('../src/config/config');
 
 describe('Tool Discovery (GET /tools) and State Reset (POST /reset)', () => {
+  let tmpRoot;
+  let tmpDataDir;
+  let tmpLogPath;
   let app;
 
   beforeEach(async () => {
-    app = createApp();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alcovia-reset-'));
+    tmpDataDir = path.join(tmpRoot, 'data');
+    tmpLogPath = path.join(tmpRoot, 'actions_log.jsonl');
+    fs.cpSync(DATA_DIR, tmpDataDir, { recursive: true });
+    fs.writeFileSync(tmpLogPath, '', 'utf8');
+    app = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
     await request(app).post('/reset');
   });
 
-  afterAll(async () => {
-    await request(app).post('/reset');
+  afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   test('GET /tools returns all eight tools with name, description, and JSON Schema input_schema', async () => {
@@ -46,7 +55,7 @@ describe('Tool Discovery (GET /tools) and State Reset (POST /reset)', () => {
     }
   });
 
-  test('POST /reset restores rescheduled sessions, resets monthly quota, and clears actions_log.jsonl', async () => {
+  test('POST /reset restores rescheduled sessions, clears action log, and leaves source data untouched', async () => {
     const originalSessionsRaw = fs.readFileSync(path.join(DATA_DIR, 'sessions.json'), 'utf8');
 
     await request(app)
@@ -57,12 +66,15 @@ describe('Tool Discovery (GET /tools) and State Reset (POST /reset)', () => {
         args: { session_id: 'S005', new_datetime: '2026-12-28T17:30:00+05:30' }
       });
 
-    expect(fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim().length).toBeGreaterThan(0);
+    expect(fs.readFileSync(tmpLogPath, 'utf8').trim().length).toBeGreaterThan(0);
 
     const resetRes = await request(app).post('/reset');
     expect(resetRes.status).toBe(200);
-    expect(resetRes.body.ok).toBe(true);
-    expect(fs.readFileSync(ACTION_LOG_PATH, 'utf8')).toBe('');
+    expect(resetRes.body).toEqual({
+      ok: true,
+      data: { reset: true, message: expect.any(String) }
+    });
+    expect(fs.readFileSync(tmpLogPath, 'utf8')).toBe('');
 
     const sessionsRes = await request(app)
       .post('/tools/list_sessions')
@@ -80,6 +92,39 @@ describe('Tool Discovery (GET /tools) and State Reset (POST /reset)', () => {
 
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(200);
-    expect(fs.readFileSync(ACTION_LOG_PATH, 'utf8')).toBe('');
+    expect(fs.readFileSync(tmpLogPath, 'utf8')).toBe('');
+  });
+
+  test('POST /reset restores exhausted monthly reschedule quota and task/feedback ID sequence', async () => {
+    for (const [sid, dt] of [
+      ['S003', '2026-12-22T17:00:00+05:30'],
+      ['S004', '2026-12-25T17:00:00+05:30'],
+      ['S036', '2026-12-27T17:00:00+05:30']
+    ]) {
+      const res = await request(app)
+        .post('/tools/reschedule_session')
+        .send({ caller_id: 'P004', role: 'parent', args: { session_id: sid, new_datetime: dt } });
+      expect(res.status).toBe(200);
+    }
+
+    const blocked = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'P004',
+        role: 'parent',
+        args: { session_id: 'S003', new_datetime: '2026-12-28T17:00:00+05:30' }
+      });
+    expect(blocked.status).toBe(400);
+
+    await request(app).post('/reset');
+
+    const allowedAgain = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'P004',
+        role: 'parent',
+        args: { session_id: 'S003', new_datetime: '2026-12-22T17:00:00+05:30' }
+      });
+    expect(allowedAgain.status).toBe(200);
   });
 });

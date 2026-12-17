@@ -1,27 +1,37 @@
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { ACTION_LOG_PATH } = require('../src/config/config');
+const { DATA_DIR } = require('../src/config/config');
 const students = require('../data/students.json');
 const parents = require('../data/parents.json');
 const coaches = require('../data/coaches.json');
 const actionLogger = require('../src/services/actionLogger');
 
-function readLogLines() {
-  const raw = fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim();
-  return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
-}
-
 describe('Adversarial Security, Boundary, and Hidden-Test Simulation', () => {
+  let tmpRoot;
+  let tmpDataDir;
+  let tmpLogPath;
   let app;
 
+  function readLogLines() {
+    const raw = fs.readFileSync(tmpLogPath, 'utf8').trim();
+    return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
+  }
+
   beforeEach(async () => {
-    app = createApp();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alcovia-adv-'));
+    tmpDataDir = path.join(tmpRoot, 'data');
+    tmpLogPath = path.join(tmpRoot, 'actions_log.jsonl');
+    fs.cpSync(DATA_DIR, tmpDataDir, { recursive: true });
+    fs.writeFileSync(tmpLogPath, '', 'utf8');
+    app = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
     await request(app).post('/reset');
   });
 
-  afterAll(async () => {
-    await request(app).post('/reset');
+  afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   test('exhaustive RBAC matrix across all 15 teens, 15 parents, and 3 coaches (495 combinations)', async () => {
@@ -231,8 +241,8 @@ describe('Adversarial Security, Boundary, and Hidden-Test Simulation', () => {
         args: { student_id: 'ST009', reason: 'schedule', summary: 'Need evening slots.' }
       });
 
-    // Re-create app without calling /reset
-    const restartedApp = createApp();
+    // Re-create app with the same isolated paths without calling /reset
+    const restartedApp = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
 
     const listRes = await request(restartedApp)
       .post('/tools/list_sessions')

@@ -18,7 +18,7 @@ npm start
 Starts the HTTP server on `http://localhost:3000` (configurable via `PORT`).
 
 - Validate datasets: `npm run validate-data`
-- Run test suite: `npm test` (82 tests across 11 suites)
+- Run test suite: `npm test` (106 tests across 12 suites)
 
 ## API Endpoints
 

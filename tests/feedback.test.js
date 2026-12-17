@@ -1,24 +1,34 @@
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { ACTION_LOG_PATH } = require('../src/config/config');
+const { DATA_DIR } = require('../src/config/config');
 const sampleCalls = require('../data/sample_calls.json');
 
-function readLogLines() {
-  const raw = fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim();
-  return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
-}
-
 describe('Tool 8: log_feedback', () => {
+  let tmpRoot;
+  let tmpDataDir;
+  let tmpLogPath;
   let app;
 
+  function readLogLines() {
+    const raw = fs.readFileSync(tmpLogPath, 'utf8').trim();
+    return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
+  }
+
   beforeEach(async () => {
-    app = createApp();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alcovia-fb-'));
+    tmpDataDir = path.join(tmpRoot, 'data');
+    tmpLogPath = path.join(tmpRoot, 'actions_log.jsonl');
+    fs.cpSync(DATA_DIR, tmpDataDir, { recursive: true });
+    fs.writeFileSync(tmpLogPath, '', 'utf8');
+    app = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
     await request(app).post('/reset');
   });
 
-  afterAll(async () => {
-    await request(app).post('/reset');
+  afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   test('matches sample_calls.json expected response and preserves feedback text verbatim in log', async () => {
@@ -43,13 +53,17 @@ describe('Tool 8: log_feedback', () => {
     });
   });
 
-  test('preserves special characters, quotes, and leading/trailing formatting inside non-empty text', async () => {
-    const specialText = '  Loved the "AI & Ethics" session — 10/10! 😊  ';
+  test('preserves special characters, quotes, newlines, and Unicode verbatim', async () => {
+    const specialText = '  Loved the "AI & Ethics" session — 10/10!\nNext: more demos 😊  ';
     const res = await request(app)
       .post('/tools/log_feedback')
       .send({ caller_id: 'P003', role: 'parent', args: { student_id: 'ST003', text: specialText } });
 
     expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      ok: true,
+      data: { feedback: { feedback_id: 'FB-0001', student_id: 'ST003' } }
+    });
     const logs = readLogLines();
     expect(logs[0].action_details.text).toBe(specialText);
   });

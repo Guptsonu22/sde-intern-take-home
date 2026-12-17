@@ -4,8 +4,8 @@ const { dataService } = require('./services/dataService');
 const { errorHandler } = require('./middleware/errorHandler');
 const { notFound } = require('./utils/errors');
 
-function createApp() {
-  dataService.initialize();
+function createApp(options = {}) {
+  dataService.initialize(options);
 
   const app = express();
   app.disable('x-powered-by');

@@ -102,6 +102,19 @@ describe('Tool 4: get_progress', () => {
     expect(toOnly.body.data.entries.map((e) => e.log_id)).toEqual(['L045', 'L046']);
   });
 
+  test('accepts DD/MM/YYYY filter arguments consistently with dataset date format', async () => {
+    const res = await request(app)
+      .post('/tools/get_progress')
+      .send({
+        caller_id: 'P002',
+        role: 'parent',
+        args: { student_id: 'ST002', from: '17/12/2026', to: '18/12/2026' }
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.entries.map((e) => e.log_id)).toEqual(['L006', 'L057']);
+  });
+
   test('rejects invalid date formats and reversed date ranges (from > to)', async () => {
     const badFormat = await request(app)
       .post('/tools/get_progress')

@@ -96,6 +96,23 @@ describe('Tool 3: list_sessions', () => {
     expect(coachS012.internal_note).toContain('parents have been arguing');
   });
 
+  test('handles null summary_for_family and internal_note on S011 cleanly without exposing mentor_id', async () => {
+    const parentRes = await request(app)
+      .post('/tools/list_sessions')
+      .send({ caller_id: 'P009', role: 'parent', args: { student_id: 'ST009', status: 'past' } });
+    const coachRes = await request(app)
+      .post('/tools/list_sessions')
+      .send({ caller_id: 'C02', role: 'coach', args: { student_id: 'ST009', status: 'past' } });
+
+    const parentS011 = parentRes.body.data.sessions.find((s) => s.session_id === 'S011');
+    const coachS011 = coachRes.body.data.sessions.find((s) => s.session_id === 'S011');
+
+    expect(parentS011.summary).toBeNull();
+    expect(parentS011).not.toHaveProperty('mentor_id');
+    expect(parentS011).not.toHaveProperty('internal_note');
+    expect(coachS011.internal_note).toBeNull();
+  });
+
   test('rejects invalid status filter with invalid_request', async () => {
     const res = await request(app)
       .post('/tools/list_sessions')

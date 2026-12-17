@@ -4,10 +4,19 @@ const { toIstParts, parseIsoTimestampMs } = require('../utils/dateUtils');
 
 class ActionLogger {
   constructor() {
+    this.logPath = ACTION_LOG_PATH;
     this.entries = [];
     this.actionSeq = 0;
     this.taskSeq = 0;
     this.feedbackSeq = 0;
+  }
+
+  setLogPath(logPath) {
+    this.logPath = logPath || ACTION_LOG_PATH;
+  }
+
+  getLogPath() {
+    return this.logPath;
   }
 
   _extractSeq(id, prefix) {
@@ -27,12 +36,12 @@ class ActionLogger {
     this.taskSeq = 0;
     this.feedbackSeq = 0;
 
-    if (!fs.existsSync(ACTION_LOG_PATH)) {
-      fs.writeFileSync(ACTION_LOG_PATH, '', 'utf8');
+    if (!fs.existsSync(this.logPath)) {
+      fs.writeFileSync(this.logPath, '', 'utf8');
       return [];
     }
 
-    const raw = fs.readFileSync(ACTION_LOG_PATH, 'utf8');
+    const raw = fs.readFileSync(this.logPath, 'utf8');
     const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
     for (const line of lines) {
       const parsed = JSON.parse(line);
@@ -77,7 +86,7 @@ class ActionLogger {
     };
 
     const line = `${JSON.stringify(entry)}\n`;
-    await fs.promises.appendFile(ACTION_LOG_PATH, line, 'utf8');
+    await fs.promises.appendFile(this.logPath, line, 'utf8');
 
     this.actionSeq = nextActionSeq;
     if (actionDetails && actionDetails.task_id) {
@@ -114,7 +123,7 @@ class ActionLogger {
   }
 
   async clear() {
-    await fs.promises.writeFile(ACTION_LOG_PATH, '', 'utf8');
+    await fs.promises.writeFile(this.logPath, '', 'utf8');
     this.entries = [];
     this.actionSeq = 0;
     this.taskSeq = 0;

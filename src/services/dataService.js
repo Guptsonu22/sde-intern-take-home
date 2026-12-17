@@ -4,8 +4,8 @@ const { DATA_DIR } = require('../config/config');
 const clockService = require('./clockService');
 const actionLogger = require('./actionLogger');
 
-function readJsonFile(filename) {
-  const fullPath = path.join(DATA_DIR, filename);
+function readJsonFile(dataDir, filename) {
+  const fullPath = path.join(dataDir, filename);
   const raw = fs.readFileSync(fullPath, 'utf8');
   return JSON.parse(raw);
 }
@@ -20,6 +20,7 @@ function deepClone(value) {
 
 class DataService {
   constructor() {
+    this.dataDir = DATA_DIR;
     this.initialized = false;
     this.mutationQueue = Promise.resolve();
     this.students = [];
@@ -41,7 +42,9 @@ class DataService {
    * Loads immutable JSON snapshots from data/ into memory and replays actions_log.jsonl.
    * Original files under data/ are never modified.
    */
-  initialize() {
+  initialize(options = {}) {
+    this.dataDir = options.dataDir || DATA_DIR;
+    actionLogger.setLogPath(options.actionLogPath || undefined);
     this._loadFreshSnapshots();
 
     const persistedActions = actionLogger.loadFromDisk();
@@ -69,16 +72,16 @@ class DataService {
   }
 
   _loadFreshSnapshots() {
-    const meta = readJsonFile('meta.json');
+    const meta = readJsonFile(this.dataDir, 'meta.json');
     clockService.loadFromMeta(meta);
 
-    this.students = readJsonFile('students.json');
-    this.parents = readJsonFile('parents.json');
-    this.coaches = readJsonFile('coaches.json');
-    this.roadmaps = readJsonFile('roadmaps.json');
-    const rawSessions = readJsonFile('sessions.json');
-    this.progressLogs = readJsonFile('progress_logs.json');
-    this.faqs = readJsonFile('faqs.json');
+    this.students = readJsonFile(this.dataDir, 'students.json');
+    this.parents = readJsonFile(this.dataDir, 'parents.json');
+    this.coaches = readJsonFile(this.dataDir, 'coaches.json');
+    this.roadmaps = readJsonFile(this.dataDir, 'roadmaps.json');
+    const rawSessions = readJsonFile(this.dataDir, 'sessions.json');
+    this.progressLogs = readJsonFile(this.dataDir, 'progress_logs.json');
+    this.faqs = readJsonFile(this.dataDir, 'faqs.json');
 
     // Deduplicate sessions by normalized session_id (e.g. duplicate S057 in sessions.json)
     this.sessions = [];

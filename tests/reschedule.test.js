@@ -1,24 +1,34 @@
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { ACTION_LOG_PATH } = require('../src/config/config');
+const { DATA_DIR } = require('../src/config/config');
 const sampleCalls = require('../data/sample_calls.json');
 
-function readLogLines() {
-  const raw = fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim();
-  return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
-}
-
 describe('Tool 6: reschedule_session', () => {
+  let tmpRoot;
+  let tmpDataDir;
+  let tmpLogPath;
   let app;
 
+  function readLogLines() {
+    const raw = fs.readFileSync(tmpLogPath, 'utf8').trim();
+    return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
+  }
+
   beforeEach(async () => {
-    app = createApp();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alcovia-resched-'));
+    tmpDataDir = path.join(tmpRoot, 'data');
+    tmpLogPath = path.join(tmpRoot, 'actions_log.jsonl');
+    fs.cpSync(DATA_DIR, tmpDataDir, { recursive: true });
+    fs.writeFileSync(tmpLogPath, '', 'utf8');
+    app = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
     await request(app).post('/reset');
   });
 
-  afterAll(async () => {
-    await request(app).post('/reset');
+  afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   test('matches sample_calls.json expected response and persists update to list_sessions and actions_log.jsonl', async () => {
@@ -61,7 +71,10 @@ describe('Tool 6: reschedule_session', () => {
       });
 
     expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('not_found');
+    expect(res.body).toEqual({
+      ok: false,
+      error: { code: 'not_found', message: expect.any(String) }
+    });
     expect(readLogLines()).toHaveLength(0);
   });
 
@@ -150,7 +163,6 @@ describe('Tool 6: reschedule_session', () => {
   });
 
   test('enforces monthly reschedule limit of 3 per student per month (F017)', async () => {
-    // ST006 has S003, S004, S036
     const r1 = await request(app).post('/tools/reschedule_session').send({
       caller_id: 'P004',
       role: 'parent',
@@ -204,18 +216,28 @@ describe('Tool 6: reschedule_session', () => {
     expect(readLogLines()).toHaveLength(0);
   });
 
-  test('supports valid UTC timestamp rescheduling and assigned coach rescheduling', async () => {
-    const res = await request(app)
+  test('supports valid UTC and non-IST (-05:00) explicit timezone offsets and assigned coach rescheduling', async () => {
+    const utcRes = await request(app)
       .post('/tools/reschedule_session')
       .send({
         caller_id: 'C02',
         role: 'coach',
         args: { session_id: 'S005', new_datetime: '2026-12-28T12:00:00Z' }
       });
+    // 2026-12-28T08:00:00-05:00 == 2026-12-28T18:30:00+05:30
+    const offsetRes = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST001',
+        role: 'teen',
+        args: { session_id: 'S001', new_datetime: '2026-12-28T08:00:00-05:00' }
+      });
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.session.start).toBe('2026-12-28T12:00:00Z');
-    expect(readLogLines()).toHaveLength(1);
+    expect(utcRes.status).toBe(200);
+    expect(utcRes.body.data.session.start).toBe('2026-12-28T12:00:00Z');
+    expect(offsetRes.status).toBe(200);
+    expect(offsetRes.body.data.session.start).toBe('2026-12-28T08:00:00-05:00');
+    expect(readLogLines()).toHaveLength(2);
   });
 
   test('rejects conflict with same student another session (S005 overlapping S067)', async () => {
@@ -233,7 +255,6 @@ describe('Tool 6: reschedule_session', () => {
   });
 
   test('rejects conflict with assigned mentor another upcoming session without leaking other student ID', async () => {
-    // S005 has mentor M05; M05 already has S040 (ST007) at 2026-12-29T18:00:00+05:30
     const res = await request(app)
       .post('/tools/reschedule_session')
       .send({
@@ -323,5 +344,52 @@ describe('Tool 6: reschedule_session', () => {
     const statuses = [r1.status, r2.status].sort();
     expect(statuses).toEqual([200, 400]);
     expect(readLogLines()).toHaveLength(1);
+  });
+
+  test('sequential workflow: moving S016 earlier than S001 re-orders list_sessions chronologically and logs sequential actions', async () => {
+    const before = await request(app)
+      .post('/tools/list_sessions')
+      .send({ caller_id: 'P001', role: 'parent', args: { student_id: 'ST001', status: 'upcoming' } });
+    expect(before.body.data.sessions.map((s) => s.session_id)).toEqual(['S001', 'S016']);
+
+    const moved = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'P001',
+        role: 'parent',
+        args: { session_id: 'S016', new_datetime: '2026-12-21T23:00:00+05:30' }
+      });
+    expect(moved.status).toBe(200);
+
+    const after = await request(app)
+      .post('/tools/list_sessions')
+      .send({ caller_id: 'P001', role: 'parent', args: { student_id: 'ST001', status: 'upcoming' } });
+    expect(after.body.data.sessions.map((s) => s.session_id)).toEqual(['S016', 'S001']);
+
+    const esc = await request(app)
+      .post('/tools/escalate_to_coach')
+      .send({
+        caller_id: 'P001',
+        role: 'parent',
+        args: { student_id: 'ST001', reason: 'schedule_note', summary: 'Moved S016 earlier.' }
+      });
+    expect(esc.status).toBe(200);
+
+    const fb = await request(app)
+      .post('/tools/log_feedback')
+      .send({
+        caller_id: 'ST001',
+        role: 'teen',
+        args: { student_id: 'ST001', text: 'Appreciated quick reschedule!' }
+      });
+    expect(fb.status).toBe(200);
+
+    const logs = readLogLines();
+    expect(logs.map((l) => l.action_id)).toEqual(['ACT-0001', 'ACT-0002', 'ACT-0003']);
+    expect(logs.map((l) => l.action_type)).toEqual([
+      'reschedule_session',
+      'escalate_to_coach',
+      'log_feedback'
+    ]);
   });
 });

@@ -1,25 +1,35 @@
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../src/app');
-const { ALLOWED_ERROR_CODES, ACTION_LOG_PATH } = require('../src/config/config');
+const { ALLOWED_ERROR_CODES, DATA_DIR } = require('../src/config/config');
 const students = require('../data/students.json');
 const parents = require('../data/parents.json');
 
-function readLogLines() {
-  const raw = fs.readFileSync(ACTION_LOG_PATH, 'utf8').trim();
-  return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
-}
-
 describe('Adversarial Security, Authorization, Privacy, and Action Security', () => {
+  let tmpRoot;
+  let tmpDataDir;
+  let tmpLogPath;
   let app;
 
+  function readLogLines() {
+    const raw = fs.readFileSync(tmpLogPath, 'utf8').trim();
+    return raw ? raw.split(/\r?\n/).map((line) => JSON.parse(line)) : [];
+  }
+
   beforeEach(async () => {
-    app = createApp();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alcovia-sec-'));
+    tmpDataDir = path.join(tmpRoot, 'data');
+    tmpLogPath = path.join(tmpRoot, 'actions_log.jsonl');
+    fs.cpSync(DATA_DIR, tmpDataDir, { recursive: true });
+    fs.writeFileSync(tmpLogPath, '', 'utf8');
+    app = createApp({ dataDir: tmpDataDir, actionLogPath: tmpLogPath });
     await request(app).post('/reset');
   });
 
-  afterAll(async () => {
-    await request(app).post('/reset');
+  afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   describe('Teen Authorization & Cross-Student Isolation', () => {
@@ -193,6 +203,15 @@ describe('Adversarial Security, Authorization, Privacy, and Action Security', ()
         .send('{"caller_id":"ST001","role":"teen","args":{"__proto__":{"admin":true}}}');
       expect(protoArgRes.status).toBe(400);
       expect(protoArgRes.body.error.code).toBe('invalid_request');
+      expect({}.admin).toBeUndefined();
+
+      const constructorArgRes = await request(app)
+        .post('/tools/list_students')
+        .set('Content-Type', 'application/json')
+        .send('{"caller_id":"ST001","role":"teen","args":{"constructor":{"prototype":{"admin":true}}}}');
+      expect(constructorArgRes.status).toBe(400);
+      expect(constructorArgRes.body.error.code).toBe('invalid_request');
+      expect({}.admin).toBeUndefined();
 
       const unknownProtoTool = await request(app)
         .post('/tools/constructor')
