@@ -3,36 +3,25 @@ const { authorizeStudentAccess } = require('../services/authorizationService');
 const { dataService, normalizeId } = require('../services/dataService');
 const clockService = require('../services/clockService');
 const actionLogger = require('../services/actionLogger');
-const { invalidRequest, notFound } = require('../utils/errors');
+const { notFound } = require('../utils/errors');
+const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const escalateArgsSchema = z
   .object({
-    student_id: z
-      .string({ required_error: 'student_id is required.', invalid_type_error: 'student_id must be a string.' })
-      .trim()
-      .min(1, 'student_id must not be empty.'),
-    reason: z
-      .string({ required_error: 'reason is required.', invalid_type_error: 'reason must be a string.' })
-      .trim()
-      .min(1, 'reason must not be empty.'),
-    summary: z
-      .string({ required_error: 'summary is required.', invalid_type_error: 'summary must be a string.' })
-      .trim()
-      .min(1, 'summary must not be empty.')
+    student_id: requiredNonEmptyString('student_id'),
+    reason: requiredNonEmptyString('reason'),
+    summary: requiredNonEmptyString('summary')
   })
   .strict();
 
 async function escalateToCoach({ callerId, role, args }) {
-  const parsed = escalateArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for escalate_to_coach.');
-  }
+  const validArgs = parseToolArgs(escalateArgsSchema, args, 'escalate_to_coach');
 
   return dataService.withMutationLock(async () => {
     const { caller, studentId, student } = authorizeStudentAccess({
       callerId,
       role,
-      studentId: parsed.data.student_id
+      studentId: validArgs.student_id
     });
 
     const coachId = normalizeId(student.coach_id);
@@ -51,8 +40,8 @@ async function escalateToCoach({ callerId, role, args }) {
       actionDetails: {
         task_id: taskId,
         coach_id: coachId,
-        reason: parsed.data.reason,
-        summary: parsed.data.summary
+        reason: validArgs.reason,
+        summary: validArgs.summary
       }
     });
 
@@ -61,7 +50,7 @@ async function escalateToCoach({ callerId, role, args }) {
         task_id: taskId,
         student_id: studentId,
         coach_id: coachId,
-        reason: parsed.data.reason
+        reason: validArgs.reason
       }
     };
   });

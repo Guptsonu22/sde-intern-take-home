@@ -4,13 +4,11 @@ const { dataService, normalizeId } = require('../services/dataService');
 const clockService = require('../services/clockService');
 const { parseIsoTimestampMs } = require('../utils/dateUtils');
 const { invalidRequest } = require('../utils/errors');
+const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const listSessionsArgsSchema = z
   .object({
-    student_id: z
-      .string({ required_error: 'student_id is required.', invalid_type_error: 'student_id must be a string.' })
-      .trim()
-      .min(1, 'student_id must not be empty.'),
+    student_id: requiredNonEmptyString('student_id'),
     status: z.string({ invalid_type_error: 'status must be a string.' }).optional()
   })
   .strict();
@@ -43,14 +41,11 @@ function formatSessionForRole(session, role) {
 }
 
 async function listSessions({ callerId, role, args }) {
-  const parsed = listSessionsArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for list_sessions.');
-  }
+  const validArgs = parseToolArgs(listSessionsArgsSchema, args, 'list_sessions');
 
   let statusFilter;
-  if (parsed.data.status !== undefined) {
-    statusFilter = parsed.data.status.trim().toLowerCase();
+  if (validArgs.status !== undefined) {
+    statusFilter = validArgs.status.trim().toLowerCase();
     if (statusFilter !== 'upcoming' && statusFilter !== 'past') {
       throw invalidRequest('status must be "upcoming", "past", or omitted.');
     }
@@ -59,7 +54,7 @@ async function listSessions({ callerId, role, args }) {
   const { caller, studentId } = authorizeStudentAccess({
     callerId,
     role,
-    studentId: parsed.data.student_id
+    studentId: validArgs.student_id
   });
 
   const nowMs = clockService.getNowMs();

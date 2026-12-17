@@ -1,14 +1,11 @@
 const { z } = require('zod');
 const { authenticateCaller } = require('../services/authorizationService');
 const { dataService } = require('../services/dataService');
-const { invalidRequest } = require('../utils/errors');
+const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const searchFaqsArgsSchema = z
   .object({
-    query: z
-      .string({ required_error: 'query is required.', invalid_type_error: 'query must be a string.' })
-      .trim()
-      .min(1, 'query must not be empty.')
+    query: requiredNonEmptyString('query')
   })
   .strict();
 
@@ -174,13 +171,10 @@ function scoreFaq(faq, queryTokens, normalizedQuery) {
 }
 
 async function searchFaqs({ callerId, role, args }) {
-  const parsed = searchFaqsArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for search_faqs.');
-  }
+  const validArgs = parseToolArgs(searchFaqsArgsSchema, args, 'search_faqs');
 
   const caller = authenticateCaller({ callerId, role });
-  const normalizedQuery = parsed.data.query.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalizedQuery = validArgs.query.trim().toLowerCase().replace(/\s+/g, ' ');
   const queryTokens = tokenize(normalizedQuery);
 
   const uniqueQueryTokens = [];

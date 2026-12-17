@@ -13,10 +13,9 @@ async function listTools(_req, res, next) {
 
 async function invokeTool(req, res, next) {
   try {
-    const toolName = req.params.tool_name;
-    const tool = getToolByName(toolName);
+    const tool = req.tool || getToolByName(req.params.tool_name);
     if (!tool) {
-      throw notFound(`Tool "${toolName}" was not found.`);
+      throw notFound(`Tool "${req.params.tool_name}" was not found.`);
     }
 
     const result = await tool.handler(req.toolRequest);

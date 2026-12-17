@@ -20,6 +20,8 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "jest": "^29.7.0",
     "supertest": "^7.0.0"
   }

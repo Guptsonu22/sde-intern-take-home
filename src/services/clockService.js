@@ -36,16 +36,8 @@ class ClockService {
     return this.nowMs;
   }
 
-  getTimezone() {
-    return (this.meta && this.meta.timezone) || 'Asia/Kolkata';
-  }
-
   getCurrentIstYearMonth() {
     return toIstParts(this.getNowMs()).yearMonth;
-  }
-
-  getMeta() {
-    return this.meta ? { ...this.meta } : null;
   }
 }
 

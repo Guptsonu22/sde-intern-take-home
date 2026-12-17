@@ -11,6 +11,7 @@ function requireKnownTool(req, _res, next) {
   if (!tool) {
     return next(notFound(`Tool "${req.params.tool_name}" was not found.`));
   }
+  req.tool = tool;
   return next();
 }
 

@@ -4,57 +4,32 @@ const { authenticateCaller, authorizeStudentAccess } = require('../services/auth
 const { dataService, normalizeId } = require('../services/dataService');
 const clockService = require('../services/clockService');
 const actionLogger = require('../services/actionLogger');
+const { formatSessionForRole } = require('./listSessions');
 const {
   classifyRescheduleDatetime,
   parseIsoTimestampMs,
   isSessionInWinterBreak
 } = require('../utils/dateUtils');
 const { invalidRequest, needsClarification, notFound } = require('../utils/errors');
+const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const rescheduleArgsSchema = z
   .object({
-    session_id: z
-      .string({ required_error: 'session_id is required.', invalid_type_error: 'session_id must be a string.' })
-      .trim()
-      .min(1, 'session_id must not be empty.'),
-    new_datetime: z
-      .string({ required_error: 'new_datetime is required.', invalid_type_error: 'new_datetime must be a string.' })
-      .trim()
-      .min(1, 'new_datetime must not be empty.')
+    session_id: requiredNonEmptyString('session_id'),
+    new_datetime: requiredNonEmptyString('new_datetime')
   })
   .strict();
 
-function formatPublicSession(session) {
-  const summary =
-    typeof session.summary_for_family === 'string' && session.summary_for_family.trim() !== ''
-      ? session.summary_for_family
-      : null;
-
-  return {
-    session_id: normalizeId(session.session_id),
-    student_id: normalizeId(session.student_id),
-    type: session.type,
-    mentor_name: session.mentor_name,
-    start: session.start,
-    duration_min: session.duration_min,
-    status: session.status,
-    summary
-  };
-}
-
 async function rescheduleSession({ callerId, role, args }) {
-  const parsed = rescheduleArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for reschedule_session.');
-  }
+  const validArgs = parseToolArgs(rescheduleArgsSchema, args, 'reschedule_session');
 
   // Verify caller identity and role before looking up any session record
   authenticateCaller({ callerId, role });
 
   return dataService.withMutationLock(async () => {
-    const session = dataService.getSession(parsed.data.session_id);
+    const session = dataService.getSession(validArgs.session_id);
     if (!session) {
-      throw notFound(`Session ${normalizeId(parsed.data.session_id)} was not found.`);
+      throw notFound(`Session ${normalizeId(validArgs.session_id)} was not found.`);
     }
 
     const { caller, studentId, student } = authorizeStudentAccess({
@@ -77,7 +52,7 @@ async function rescheduleSession({ callerId, role, args }) {
       throw invalidRequest('Cannot reschedule sessions while the student status is paused.');
     }
 
-    const dtCheck = classifyRescheduleDatetime(parsed.data.new_datetime);
+    const dtCheck = classifyRescheduleDatetime(validArgs.new_datetime);
     if (dtCheck.kind === 'ambiguous') {
       throw needsClarification(dtCheck.reason);
     }
@@ -168,7 +143,7 @@ async function rescheduleSession({ callerId, role, args }) {
 
     const updated = dataService.updateSessionStart(session.session_id, dtCheck.iso);
     return {
-      session: formatPublicSession(updated)
+      session: formatSessionForRole(updated, 'family')
     };
   });
 }

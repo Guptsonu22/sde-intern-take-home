@@ -11,18 +11,19 @@ const TOOLS = [
   {
     name: 'list_students',
     description:
-      'Read-only lookup of students that the authenticated caller is permitted to act for. ' +
-      'Call this first when you need a student_id (for example, when a parent has multiple children or a coach manages multiple teens) or to resolve a student by name. ' +
-      'Optional argument: name (case-insensitive substring match with whitespace normalized). ' +
-      'Permissions: teen receives only their own record; parent receives only linked children; coach receives only assigned students. ' +
-      'Does not mutate state or expose phone numbers or parent lists. ' +
-      'If two students share a first name under the same coach, inspect the returned student_ids and ask the user to confirm which student before acting.',
+      'Purpose: Read-only lookup of students accessible to the authenticated caller. ' +
+      'When to call: Call first to resolve a student_id (e.g., when a parent has multiple children or a coach manages multiple students) or to filter students by name. ' +
+      'Required arguments: none. Optional arguments: name (string; case-insensitive substring match with whitespace normalized). ' +
+      'Expected output: { students: [{ student_id, name, grade, coach_id, status }] }; returns [] if no accessible student matches name. ' +
+      'Permissions: teen sees only their own record; parent sees only linked children; coach sees only assigned students. ' +
+      'State change: Read-only (does not modify data). ' +
+      'Clarification & assumptions: If multiple accessible students match a partial name (such as a shared first name under the same coach), ask the user to confirm the exact student_id rather than guessing. Never assume access to unlinked students or infer missing phone/parent details.',
     input_schema: {
       type: 'object',
       properties: {
         name: {
           type: 'string',
-          description: 'Optional full or partial student name to filter authorized students (case-insensitive).'
+          description: 'Optional full or partial student name used for case-insensitive, whitespace-normalized filtering.'
         }
       },
       required: [],
@@ -33,17 +34,20 @@ const TOOLS = [
   {
     name: 'get_roadmap',
     description:
-      'Read-only retrieval of a student\'s personal roadmap, including goals, milestones, statuses (done, in_progress, not_started), and due dates. ' +
-      'Use when the user asks what goals remain, what milestones are due, or overall roadmap progress. ' +
-      'Required argument: student_id (e.g., "ST001"). ' +
-      'Permissions: caller must be authorized for the target student_id; unauthorized access returns "forbidden". ' +
-      'If an authorized student does not have a roadmap created yet, returns "not_found" rather than inventing goals.',
+      'Purpose: Read-only retrieval of a student\'s personal roadmap goals and milestones. ' +
+      'When to call: Use when asked about remaining goals, milestone statuses (done, in_progress, not_started), or due dates. ' +
+      'Required arguments: student_id. Optional arguments: none. ' +
+      'Expected output: { student_id, updated_at, goals: [{ goal_id, title, milestones: [{ milestone_id, title, status, due_date }] }] }. ' +
+      'Permissions: Caller must be authorized for student_id; unauthorized access returns "forbidden". If an authorized student has no roadmap yet, returns "not_found". ' +
+      'State change: Read-only (does not modify data). ' +
+      'Clarification & assumptions: If student_id is unknown or ambiguous across multiple accessible children/students, resolve it with list_students or ask the user first. Never fabricate goals or milestones when "not_found" is returned.',
     input_schema: {
       type: 'object',
       properties: {
         student_id: {
           type: 'string',
-          description: 'The student identifier (e.g., "ST001"). Must belong to the caller\'s authorized scope.'
+          minLength: 1,
+          description: 'Authorized student identifier (e.g., "ST001").'
         }
       },
       required: ['student_id'],
@@ -54,23 +58,25 @@ const TOOLS = [
   {
     name: 'list_sessions',
     description:
-      'Read-only listing of a student\'s mentor sessions, sorted chronologically from earliest to latest. ' +
-      'Use when asked about upcoming sessions, next session time, or past session summaries. ' +
-      'Required argument: student_id. Optional argument: status ("upcoming", "past", or omit for all sessions). ' +
-      'Upcoming vs. past is evaluated strictly against the application clock (meta.json), handling UTC and timezone offsets accurately. ' +
-      'Cancelled future sessions are excluded when status is "upcoming" but included when status is omitted. ' +
-      'Permissions & privacy: caller must be authorized for student_id; internal mentor notes are never returned to teens or parents (only to the assigned coach).',
+      'Purpose: Read-only chronological listing (earliest-first) of a student\'s mentor sessions. ' +
+      'When to call: Use when asked about next/upcoming sessions, past sessions, or session summaries. ' +
+      'Required arguments: student_id. Optional arguments: status ("upcoming", "past", or omit for all sessions). ' +
+      'Expected output: { sessions: [{ session_id, student_id, type, mentor_name, start, duration_min, status, summary }] }; internal_note is included only for an authorized coach and strictly omitted for teens and parents. ' +
+      'Permissions & clock semantics: Caller must be authorized for student_id. Upcoming vs. past is evaluated strictly against the application clock (meta.json), handling UTC and explicit timezone offsets accurately. Cancelled future sessions are excluded under status="upcoming" and included when status is omitted. ' +
+      'State change: Read-only (does not modify data). ' +
+      'Clarification & assumptions: Clarify student_id if ambiguous across multiple accessible students. Never use the system clock, never infer completion from notes, and never expose internal_note to teens or parents.',
     input_schema: {
       type: 'object',
       properties: {
         student_id: {
           type: 'string',
-          description: 'The student identifier (e.g., "ST001").'
+          minLength: 1,
+          description: 'Authorized student identifier (e.g., "ST001").'
         },
         status: {
           type: 'string',
           enum: ['upcoming', 'past'],
-          description: 'Optional filter: "upcoming" for active future sessions, "past" for past sessions, or omit to return all.'
+          description: 'Optional time/status filter evaluated against meta.json clock: "upcoming" (active future), "past", or omit for all sessions.'
         }
       },
       required: ['student_id'],
@@ -81,25 +87,30 @@ const TOOLS = [
   {
     name: 'get_progress',
     description:
-      'Read-only retrieval of dated progress log entries for a student, sorted chronologically earliest-first. ' +
-      'Use when asked how a student has been doing or for updates within a date window. ' +
-      'Required argument: student_id. Optional arguments: from, to (inclusive dates in YYYY-MM-DD or DD/MM/YYYY format). ' +
-      'Returns "invalid_request" if dates are malformed or if "from" is later than "to". ' +
-      'Permissions: caller must be authorized for student_id; returns an empty entries list if no logs exist in the range.',
+      'Purpose: Read-only retrieval of dated progress log entries for a student, sorted chronologically earliest-first. ' +
+      'When to call: Use when asked how a student is progressing or for progress entries within a date window. ' +
+      'Required arguments: student_id. Optional arguments: from, to (inclusive calendar dates in YYYY-MM-DD or DD/MM/YYYY format). ' +
+      'Expected output: { entries: [{ log_id, student_id, date, text }] } with dates normalized to YYYY-MM-DD; returns [] if no entries fall in range. Returns "invalid_request" if dates are malformed or "from" is after "to". ' +
+      'Permissions: Caller must be authorized for student_id ("forbidden" otherwise). ' +
+      'State change: Read-only (does not modify data). ' +
+      'Clarification & assumptions: Clarify student_id or ambiguous natural-language date boundaries before calling. Never fabricate missing progress entries or assume an empty list indicates an authorization failure.',
     input_schema: {
       type: 'object',
       properties: {
         student_id: {
           type: 'string',
-          description: 'The student identifier (e.g., "ST012").'
+          minLength: 1,
+          description: 'Authorized student identifier (e.g., "ST012").'
         },
         from: {
           type: 'string',
-          description: 'Optional inclusive start date (YYYY-MM-DD).'
+          minLength: 1,
+          description: 'Optional inclusive start date (YYYY-MM-DD or DD/MM/YYYY).'
         },
         to: {
           type: 'string',
-          description: 'Optional inclusive end date (YYYY-MM-DD).'
+          minLength: 1,
+          description: 'Optional inclusive end date (YYYY-MM-DD or DD/MM/YYYY).'
         }
       },
       required: ['student_id'],
@@ -110,18 +121,20 @@ const TOOLS = [
   {
     name: 'search_faqs',
     description:
-      'Read-only search over official Alcovia program FAQs (policies, session durations, winter break, payments, refunds, support). ' +
-      'Use whenever answering policy or program questions instead of guessing from memory. ' +
-      'Required argument: query (non-empty search phrase). ' +
-      'Returns matching entries with updated_at dates, preferring the latest policy when older versions exist. ' +
-      'Permissions: internal-audience FAQs (retention discounts, escalation SLA) are visible only to coaches and hidden from teens and parents. ' +
-      'If no FAQ supports the query, returns an empty results array—never extrapolate or invent an answer.',
+      'Purpose: Read-only keyword search over official Alcovia program FAQs (policies, durations, winter break, payments, refunds, support). ' +
+      'When to call: Use for every program policy or operational question instead of relying on memory. ' +
+      'Required arguments: query (non-empty search string). Optional arguments: none. ' +
+      'Expected output: { results: [{ faq_id, question, answer, updated_at }] }, returning only supported matches and preferring the newest updated_at entry when older policy entries exist; returns [] if no FAQ supports the query. ' +
+      'Permissions: Authenticated caller required; internal-audience FAQs (retention discounts, escalation SLA) are visible only to coaches and strictly hidden from teens and parents. ' +
+      'State change: Read-only (does not modify data). ' +
+      'Clarification & assumptions: If results is [] or the query is too vague, inform the user the FAQ does not cover it or ask them to clarify—never invent, extrapolate, or cite unsupported policies.',
     input_schema: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Natural-language question or keywords to match against program FAQs.'
+          minLength: 1,
+          description: 'Non-empty natural-language question or keywords to search against official FAQs.'
         }
       },
       required: ['query'],
@@ -132,23 +145,26 @@ const TOOLS = [
   {
     name: 'reschedule_session',
     description:
-      'ACTION TOOL (mutates schedule and writes to actions_log.jsonl). Moves an existing upcoming scheduled session to a new date and time. ' +
-      'Only call after confirming the exact session_id (via list_sessions) and an unambiguous new_datetime from the user—never guess a date, time, or timezone. ' +
-      'Required arguments: session_id (e.g., "S005"), new_datetime (ISO-8601 timestamp with explicit timezone offset, e.g., "2026-12-28T17:30:00+05:30" or UTC "Z"). ' +
-      'Permissions & rules enforced by backend: caller must be authorized for the session\'s student; past, completed, or cancelled sessions cannot be moved; ' +
-      'requires at least 12 hours notice from meta.json clock for both the current and new times; maximum 3 reschedules per student per calendar month; ' +
-      'no sessions allowed during winter break (30 Dec – 3 Jan IST); rejects student or mentor scheduling conflicts. ' +
-      'Returns "needs_clarification" if new_datetime is relative, missing a time, or missing a timezone offset; returns "forbidden" or "invalid_request" if any rule fails.',
+      'Purpose: Action tool that reschedules an eligible upcoming mentor session to a new date and time. ' +
+      'When to call: Only after confirming the exact session_id (via list_sessions) and an explicit, unambiguous new_datetime from the user. ' +
+      'Required arguments: session_id, new_datetime (ISO-8601 timestamp with explicit timezone offset, e.g., "2026-12-28T17:30:00+05:30" or UTC "Z"). Optional arguments: none. ' +
+      'Expected output: { session: { session_id, student_id, type, mentor_name, start, duration_min, status, summary } }. ' +
+      'Permissions & eligibility restrictions: Caller must be authorized for the session\'s student. Refused if session does not exist ("not_found"), is past/completed/cancelled, student status is "paused", less than 12 hours notice remains before current or requested start time (per meta.json clock), student has reached the monthly limit of 3 reschedules, requested slot falls in winter break (30 Dec – 3 Jan IST), requested time matches current time, or slot conflicts with another student or upcoming mentor session. ' +
+      'State change: MUTATES PERSISTENT STATE (updates session start time visible in later list_sessions calls and appends one record to actions_log.jsonl; failed calls make no changes). ' +
+      'Clarification & assumptions: Returns "needs_clarification" when new_datetime is relative (e.g., "tomorrow"), lacks a time, or lacks a timezone offset. Never guess a date, time, timezone, or session_id.',
     input_schema: {
       type: 'object',
       properties: {
         session_id: {
           type: 'string',
-          description: 'Exact identifier of the scheduled upcoming session to reschedule (e.g., "S005").'
+          minLength: 1,
+          description: 'Exact identifier of an eligible upcoming scheduled session (e.g., "S005").'
         },
         new_datetime: {
           type: 'string',
-          description: 'Unambiguous ISO-8601 datetime with timezone offset (e.g., "2026-12-28T17:30:00+05:30").'
+          format: 'date-time',
+          minLength: 1,
+          description: 'Unambiguous ISO-8601 timestamp with explicit timezone offset (e.g., "2026-12-28T17:30:00+05:30" or "2026-12-28T12:00:00Z").'
         }
       },
       required: ['session_id', 'new_datetime'],
@@ -159,25 +175,30 @@ const TOOLS = [
   {
     name: 'escalate_to_coach',
     description:
-      'ACTION TOOL (writes a coach task record to actions_log.jsonl; sends no email or notification). ' +
-      'Use when a teen or parent requests coach intervention (e.g., mentor change, schedule issue, programme pause, fee/support issue) or when follow-up by the assigned coach is needed. ' +
-      'Required arguments: student_id, reason (short non-empty category/title), summary (clear factual summary of the issue). ' +
-      'Permissions: caller must be authorized for student_id, and the student must have a valid assigned coach. ' +
-      'Do not claim a coach has been notified live; only confirm the escalation task was recorded.',
+      'Purpose: Action tool that creates an internal follow-up task record for the student\'s assigned coach. ' +
+      'When to call: Use when a teen or parent requests coach help (such as mentor change, schedule adjustment, pause request, or support issue) or an issue requires coach follow-up. ' +
+      'Required arguments: student_id, reason (non-empty category/reason), summary (non-empty factual summary). Optional arguments: none. ' +
+      'Expected output: { task: { task_id, student_id, coach_id, reason } }. ' +
+      'Permissions: Caller must be authorized for student_id, and the student must have a valid assigned coach ("not_found" if missing). ' +
+      'State change: WRITES PERSISTENT INTERNAL TASK RECORD to actions_log.jsonl, but sends NO email, WhatsApp, SMS, or push notification to anyone. ' +
+      'Clarification & assumptions: Ask the user to clarify student_id, reason, or summary if missing. Never invent a coach_id and never claim a live notification or email was sent to the coach.',
     input_schema: {
       type: 'object',
       properties: {
         student_id: {
           type: 'string',
-          description: 'The student identifier (e.g., "ST009").'
+          minLength: 1,
+          description: 'Authorized student identifier (e.g., "ST009").'
         },
         reason: {
           type: 'string',
-          description: 'Concise escalation reason or category (e.g., "mentor_change", "schedule_issue").'
+          minLength: 1,
+          description: 'Non-empty concise escalation category or reason (e.g., "mentor_change").'
         },
         summary: {
           type: 'string',
-          description: 'Detailed summary of what the caller asked for or why the coach needs to follow up.'
+          minLength: 1,
+          description: 'Non-empty factual summary of the request or issue for the assigned coach.'
         }
       },
       required: ['student_id', 'reason', 'summary'],
@@ -188,21 +209,25 @@ const TOOLS = [
   {
     name: 'log_feedback',
     description:
-      'ACTION TOOL (writes a feedback record to actions_log.jsonl; sends no email or notification). ' +
-      'Use when a teen, parent, or coach wants to record feedback, praise, or a complaint about a workshop, session, or the programme. ' +
-      'Required arguments: student_id, text (non-empty feedback text preserved verbatim). ' +
-      'Permissions: caller must be authorized for student_id. ' +
-      'Do not invent feedback or submit empty strings.',
+      'Purpose: Action tool that records user feedback or a complaint for a student verbatim. ' +
+      'When to call: Use when a teen, parent, or coach asks to log feedback, praise, or a complaint about a workshop, session, or the programme. ' +
+      'Required arguments: student_id, text (non-empty feedback text preserved verbatim). Optional arguments: none. ' +
+      'Expected output: { feedback: { feedback_id, student_id } }. ' +
+      'Permissions: Caller must be authorized for student_id ("forbidden" otherwise). ' +
+      'State change: WRITES PERSISTENT FEEDBACK RECORD to actions_log.jsonl, but sends NO email or notification to anyone. ' +
+      'Clarification & assumptions: Ask the user for details if student_id is ambiguous or feedback text is missing/empty. Never fabricate feedback text and never claim an email or notification was dispatched.',
     input_schema: {
       type: 'object',
       properties: {
         student_id: {
           type: 'string',
-          description: 'The student identifier (e.g., "ST010").'
+          minLength: 1,
+          description: 'Authorized student identifier (e.g., "ST010").'
         },
         text: {
           type: 'string',
-          description: 'Non-empty feedback or complaint text from the user.'
+          minLength: 1,
+          description: 'Non-empty feedback or complaint text preserved verbatim.'
         }
       },
       required: ['student_id', 'text'],

@@ -1,27 +1,22 @@
 const { z } = require('zod');
 const { authorizeStudentAccess } = require('../services/authorizationService');
 const { dataService, normalizeId } = require('../services/dataService');
-const { invalidRequest, notFound } = require('../utils/errors');
+const { notFound } = require('../utils/errors');
+const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const getRoadmapArgsSchema = z
   .object({
-    student_id: z
-      .string({ required_error: 'student_id is required.', invalid_type_error: 'student_id must be a string.' })
-      .trim()
-      .min(1, 'student_id must not be empty.')
+    student_id: requiredNonEmptyString('student_id')
   })
   .strict();
 
 async function getRoadmap({ callerId, role, args }) {
-  const parsed = getRoadmapArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for get_roadmap.');
-  }
+  const validArgs = parseToolArgs(getRoadmapArgsSchema, args, 'get_roadmap');
 
   const { studentId } = authorizeStudentAccess({
     callerId,
     role,
-    studentId: parsed.data.student_id
+    studentId: validArgs.student_id
   });
 
   const roadmap = dataService.getRoadmap(studentId);

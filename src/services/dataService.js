@@ -216,6 +216,5 @@ class DataService {
 
 module.exports = {
   dataService: new DataService(),
-  normalizeId,
-  deepClone
+  normalizeId
 };

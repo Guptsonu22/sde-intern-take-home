@@ -118,10 +118,6 @@ class ActionLogger {
     }).length;
   }
 
-  getEntries() {
-    return this.entries.map((e) => ({ ...e, action_details: { ...e.action_details } }));
-  }
-
   async clear() {
     await fs.promises.writeFile(this.logPath, '', 'utf8');
     this.entries = [];

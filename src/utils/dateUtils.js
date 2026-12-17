@@ -72,6 +72,16 @@ function normalizeCalendarDate(raw) {
   };
 }
 
+function hasValidMatchedDateTime(match) {
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  return isValidCalendarDate(year, month, day) && isValidTimeParts(hour, minute, second);
+}
+
 /**
  * Parses an ISO-8601 timestamp with explicit timezone offset ('Z' or '+HH:MM'/'-HH:MM').
  * Returns epoch milliseconds or null if invalid.
@@ -82,18 +92,7 @@ function parseIsoTimestampMs(raw) {
   }
   const str = raw.trim();
   const match = ISO_WITH_TZ_REGEX.exec(str);
-  if (!match) {
-    return null;
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = match[6] ? Number(match[6]) : 0;
-
-  if (!isValidCalendarDate(year, month, day) || !isValidTimeParts(hour, minute, second)) {
+  if (!match || !hasValidMatchedDateTime(match)) {
     return null;
   }
 
@@ -129,13 +128,7 @@ function classifyRescheduleDatetime(raw) {
   // ISO date-time missing timezone offset (e.g., "2026-12-28T17:30:00")
   const noTzMatch = ISO_WITHOUT_TZ_REGEX.exec(str);
   if (noTzMatch) {
-    const year = Number(noTzMatch[1]);
-    const month = Number(noTzMatch[2]);
-    const day = Number(noTzMatch[3]);
-    const hour = Number(noTzMatch[4]);
-    const minute = Number(noTzMatch[5]);
-    const second = noTzMatch[6] ? Number(noTzMatch[6]) : 0;
-    if (!isValidCalendarDate(year, month, day) || !isValidTimeParts(hour, minute, second)) {
+    if (!hasValidMatchedDateTime(noTzMatch)) {
       return { kind: 'invalid', reason: 'new_datetime contains an invalid calendar date or time.' };
     }
     return {

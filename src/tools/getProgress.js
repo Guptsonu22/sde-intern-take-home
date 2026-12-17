@@ -3,36 +3,31 @@ const { authorizeStudentAccess } = require('../services/authorizationService');
 const { dataService, normalizeId } = require('../services/dataService');
 const { normalizeCalendarDate } = require('../utils/dateUtils');
 const { invalidRequest } = require('../utils/errors');
+const { requiredNonEmptyString, parseToolArgs } = require('../utils/validation');
 
 const getProgressArgsSchema = z
   .object({
-    student_id: z
-      .string({ required_error: 'student_id is required.', invalid_type_error: 'student_id must be a string.' })
-      .trim()
-      .min(1, 'student_id must not be empty.'),
+    student_id: requiredNonEmptyString('student_id'),
     from: z.string({ invalid_type_error: 'from must be a date string.' }).optional(),
     to: z.string({ invalid_type_error: 'to must be a date string.' }).optional()
   })
   .strict();
 
 async function getProgress({ callerId, role, args }) {
-  const parsed = getProgressArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for get_progress.');
-  }
+  const validArgs = parseToolArgs(getProgressArgsSchema, args, 'get_progress');
 
   let fromDate = null;
   let toDate = null;
 
-  if (parsed.data.from !== undefined) {
-    fromDate = normalizeCalendarDate(parsed.data.from);
+  if (validArgs.from !== undefined) {
+    fromDate = normalizeCalendarDate(validArgs.from);
     if (!fromDate) {
       throw invalidRequest('Invalid "from" date. Use YYYY-MM-DD (or DD/MM/YYYY).');
     }
   }
 
-  if (parsed.data.to !== undefined) {
-    toDate = normalizeCalendarDate(parsed.data.to);
+  if (validArgs.to !== undefined) {
+    toDate = normalizeCalendarDate(validArgs.to);
     if (!toDate) {
       throw invalidRequest('Invalid "to" date. Use YYYY-MM-DD (or DD/MM/YYYY).');
     }
@@ -45,7 +40,7 @@ async function getProgress({ callerId, role, args }) {
   const { studentId } = authorizeStudentAccess({
     callerId,
     role,
-    studentId: parsed.data.student_id
+    studentId: validArgs.student_id
   });
 
   const entries = dataService

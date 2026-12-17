@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const { authenticateCaller, getAuthorizedStudentIds } = require('../services/authorizationService');
 const { dataService, normalizeId } = require('../services/dataService');
-const { invalidRequest } = require('../utils/errors');
+const { parseToolArgs } = require('../utils/validation');
 
 const listStudentsArgsSchema = z
   .object({
@@ -18,15 +18,12 @@ function cleanDisplayName(value) {
 }
 
 async function listStudents({ callerId, role, args }) {
-  const parsed = listStudentsArgsSchema.safeParse(args || {});
-  if (!parsed.success) {
-    throw invalidRequest(parsed.error.issues[0]?.message || 'Invalid arguments for list_students.');
-  }
+  const validArgs = parseToolArgs(listStudentsArgsSchema, args, 'list_students');
 
   const caller = authenticateCaller({ callerId, role });
   const authorizedIds = getAuthorizedStudentIds(caller);
 
-  const rawQuery = parsed.data.name;
+  const rawQuery = validArgs.name;
   const queryNorm = typeof rawQuery === 'string' ? normalizeNameText(rawQuery) : '';
 
   const students = dataService
