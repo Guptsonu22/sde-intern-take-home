@@ -60,6 +60,20 @@ describe('Tool 1: list_students', () => {
     expect(student).not.toHaveProperty('joined_on');
   });
 
+  test('handles whitespace-only name as unfiltered and non-matching name as empty list', async () => {
+    const blankRes = await request(app)
+      .post('/tools/list_students')
+      .send({ caller_id: 'P004', role: 'parent', args: { name: '   ' } });
+    const missRes = await request(app)
+      .post('/tools/list_students')
+      .send({ caller_id: 'P004', role: 'parent', args: { name: 'Nonexistent Student' } });
+
+    expect(blankRes.status).toBe(200);
+    expect(blankRes.body.data.students.map((s) => s.student_id)).toEqual(['ST005', 'ST006']);
+    expect(missRes.status).toBe(200);
+    expect(missRes.body.data.students).toEqual([]);
+  });
+
   test('rejects non-string name argument with invalid_request', async () => {
     const res = await request(app)
       .post('/tools/list_students')

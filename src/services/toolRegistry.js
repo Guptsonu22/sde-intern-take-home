@@ -16,7 +16,7 @@ const TOOLS = [
       'Optional argument: name (case-insensitive substring match with whitespace normalized). ' +
       'Permissions: teen receives only their own record; parent receives only linked children; coach receives only assigned students. ' +
       'Does not mutate state or expose phone numbers or parent lists. ' +
-      'If two students share a first name (e.g., multiple Aaravs under the same coach), inspect the returned student_ids and ask the user to confirm which student before acting.',
+      'If two students share a first name under the same coach, inspect the returned student_ids and ask the user to confirm which student before acting.',
     input_schema: {
       type: 'object',
       properties: {

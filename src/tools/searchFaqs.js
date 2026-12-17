@@ -21,26 +21,29 @@ const STOP_WORDS = new Set([
   'in', 'on', 'at', 'by', 'for', 'with', 'from', 'as', 'into', 'about', 'if',
   'or', 'and', 'not', 'no', 'yes', 'there', 'here', 'any', 'all', 'each',
   'every', 'some', 'get', 'got', 'make', 'made', 'take', 'takes', 'many',
-  'much', 'per', 'very', 'please', 'tell', 'know', 'want', 'need', 'like'
+  'much', 'per', 'very', 'please', 'tell', 'know', 'want', 'need', 'like',
+  'happen', 'happens', 'happened'
 ]);
 
 const WEAK_TERMS = new Set(['long', 'often', 'time', 'times', 'day', 'days', 'policy']);
 
-const SYNONYMS = {
-  programme: 'program',
-  programs: 'program',
-  programmes: 'program',
-  instalments: 'installment',
-  instalment: 'installment',
-  installments: 'installment',
-  summarised: 'summarize',
-  summarized: 'summarize',
-  '1-on-1': '1on1',
-  'one-on-one': '1on1'
-};
+const SYNONYMS = new Map([
+  ['programme', 'program'],
+  ['programs', 'program'],
+  ['programmes', 'program'],
+  ['instalments', 'installment'],
+  ['instalment', 'installment'],
+  ['installments', 'installment'],
+  ['payment', 'pay'],
+  ['payments', 'pay'],
+  ['summarised', 'summarize'],
+  ['summarized', 'summarize'],
+  ['1-on-1', '1on1'],
+  ['one-on-one', '1on1']
+]);
 
 function stemToken(token) {
-  let w = SYNONYMS[token] || token;
+  let w = SYNONYMS.get(token) || token;
   if (w.length <= 3) {
     return w;
   }
@@ -77,7 +80,7 @@ function tokenize(text) {
     .split(/\s+/)
     .filter((word) => word && !STOP_WORDS.has(word))
     .map((word) => ({
-      raw: SYNONYMS[word] || word,
+      raw: SYNONYMS.get(word) || word,
       stem: stemToken(word)
     }));
 }

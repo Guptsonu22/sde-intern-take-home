@@ -98,6 +98,22 @@ describe('Tool 5: search_faqs', () => {
     expect(r3.body.data.results).toEqual([]);
   });
 
+  test('matches payment/UPI and workshop queries without false positives on unsupported topics', async () => {
+    const payRes = await request(app)
+      .post('/tools/search_faqs')
+      .send({ caller_id: 'P001', role: 'parent', args: { query: 'can I pay by UPI' } });
+    const wsRes = await request(app)
+      .post('/tools/search_faqs')
+      .send({ caller_id: 'ST001', role: 'teen', args: { query: 'when do workshops happen' } });
+    const coachSwitch = await request(app)
+      .post('/tools/search_faqs')
+      .send({ caller_id: 'ST001', role: 'teen', args: { query: 'can I switch my coach' } });
+
+    expect(payRes.body.data.results[0].faq_id).toBe('F014');
+    expect(wsRes.body.data.results[0].faq_id).toBe('F009');
+    expect(coachSwitch.body.data.results).toEqual([]);
+  });
+
   test('rejects empty query with invalid_request', async () => {
     const res = await request(app)
       .post('/tools/search_faqs')

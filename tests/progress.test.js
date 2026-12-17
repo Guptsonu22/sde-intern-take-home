@@ -73,6 +73,35 @@ describe('Tool 4: get_progress', () => {
     expect(res.body.data.entries).toEqual([]);
   });
 
+  test('supports single-day inclusive boundary (from === to) and single-sided from/to bounds', async () => {
+    const sameDay = await request(app)
+      .post('/tools/get_progress')
+      .send({
+        caller_id: 'P012',
+        role: 'parent',
+        args: { student_id: 'ST012', from: '2026-12-05', to: '2026-12-05' }
+      });
+    const fromOnly = await request(app)
+      .post('/tools/get_progress')
+      .send({
+        caller_id: 'P012',
+        role: 'parent',
+        args: { student_id: 'ST012', from: '2026-12-10' }
+      });
+    const toOnly = await request(app)
+      .post('/tools/get_progress')
+      .send({
+        caller_id: 'P012',
+        role: 'parent',
+        args: { student_id: 'ST012', to: '2026-12-05' }
+      });
+
+    expect(sameDay.status).toBe(200);
+    expect(sameDay.body.data.entries.map((e) => e.log_id)).toEqual(['L046']);
+    expect(fromOnly.body.data.entries.map((e) => e.log_id)).toEqual(['L047', 'L048']);
+    expect(toOnly.body.data.entries.map((e) => e.log_id)).toEqual(['L045', 'L046']);
+  });
+
   test('rejects invalid date formats and reversed date ranges (from > to)', async () => {
     const badFormat = await request(app)
       .post('/tools/get_progress')

@@ -14,7 +14,7 @@ class AppError extends Error {
   constructor(code, message) {
     super(message);
     this.name = 'AppError';
-    this.code = STATUS_BY_CODE[code] ? code : 'invalid_request';
+    this.code = Object.hasOwn(STATUS_BY_CODE, code) ? code : 'invalid_request';
     this.statusCode = STATUS_BY_CODE[this.code];
   }
 }

@@ -81,4 +81,30 @@ describe('Tool 7: escalate_to_coach', () => {
     expect(noSummary.body.error.code).toBe('invalid_request');
     expect(readLogLines()).toHaveLength(0);
   });
+
+  test('refuses escalation without inventing a coach if assigned coach is missing or invalid', async () => {
+    const { dataService } = require('../src/services/dataService');
+    const originalGetStudent = dataService.getStudent.bind(dataService);
+    const spy = jest.spyOn(dataService, 'getStudent').mockImplementation((id) => {
+      const student = originalGetStudent(id);
+      if (student && id === 'ST009') {
+        return { ...student, coach_id: null };
+      }
+      return student;
+    });
+
+    const res = await request(app)
+      .post('/tools/escalate_to_coach')
+      .send({
+        caller_id: 'P009',
+        role: 'parent',
+        args: { student_id: 'ST009', reason: 'support', summary: 'Need coach assistance.' }
+      });
+
+    spy.mockRestore();
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('not_found');
+    expect(readLogLines()).toHaveLength(0);
+  });
 });

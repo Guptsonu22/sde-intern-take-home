@@ -15,10 +15,34 @@ const envelopeSchema = z.object({
     .optional()
 });
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasForbiddenPrototypeKey(value) {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return value.some(hasForbiddenPrototypeKey);
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      return true;
+    }
+    if (hasForbiddenPrototypeKey(value[key])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function validateToolRequest(req, _res, next) {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return next(invalidRequest('Request body must be a JSON object.'));
+  }
+
+  if (hasForbiddenPrototypeKey(body)) {
+    return next(invalidRequest('Request body contains disallowed property names.'));
   }
 
   const parsed = envelopeSchema.safeParse(body);
