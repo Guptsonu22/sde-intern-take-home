@@ -16,7 +16,7 @@ npm start
 ```
 
 Starts the server on `http://localhost:3000` (override with `PORT`).  
-**Tests & Validation:** `npm test` (`125` tests across `15` suites) | `npm run validate-data`
+**Tests & Validation:** `npm test` (`131` tests across `15` suites) | `npm run validate-data`
 
 ## API Endpoints & Examples
 
@@ -50,7 +50,7 @@ Centralized in `src/services/authorizationService.js` (deny-by-default): verifie
 ## Dataset Findings & Business-Rule Assumptions (see `DATA_ANALYSIS.md`)
 
 - **Clock & Timezones:** Uses `meta.json` (`2026-12-21T10:00:00+05:30`), never OS time. `S007` (`2026-12-21T06:00:00Z` = `11:30 IST`) is upcoming (1.5h away). Normalized `" aarav khanna"` (`ST011`), `"st003"` (`L010`), `DD/MM/YYYY` logs (`L006`, `L023`, `L042`), duplicate `S057`, stale past `S006`, cancelled future `S009`, and missing `ST015` roadmap/logs.
-- **Policy Assumptions:** Newer 2026 FAQs supersede 2025 ones (`F017`: **12h notice, 3 reschedules/month** over `F002`; `F018` over `F003`). `reschedule_session` rejects past/completed/cancelled sessions, `paused` students (`ST013`), winter break (**30 Dec – 3 Jan IST**, `F016`), student/mentor overlaps, and ambiguous/timezone-less timestamps (`needs_clarification`). Cancelled future sessions are omitted under `status: "upcoming"`.
+- **Policy Assumptions:** Newer 2026 FAQs supersede 2025 ones (`F017`: **12h notice, 3 reschedules/month** over `F002`; `F018` over `F003`). `reschedule_session` rejects past/completed/cancelled sessions, `paused` students (`ST013`), winter break (**30 Dec – 3 Jan IST**, `F016`), student/same-mentor (`mentor_id`) overlaps (coach availability/working hours are absent from dataset), and ambiguous/timezone-less timestamps (`needs_clarification`). Cancelled `S009` is omitted under `status: "upcoming"` (visible when omitted).
 
 ## Known Limitations
 

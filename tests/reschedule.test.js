@@ -392,4 +392,67 @@ describe('Tool 6: reschedule_session', () => {
       'log_feedback'
     ]);
   });
+
+  test('enforces cross-student mentor interval overlaps across timezones while permitting adjacent slots, cancelled slots, and shared-coach different-mentor slots', async () => {
+    // S040 is ST007 with M05 at 2026-12-29T18:00:00+05:30 (12:30:00Z) for 45 min (ends 18:45)
+    const exactUtcConflict = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST014',
+        role: 'teen',
+        args: { session_id: 'S005', new_datetime: '2026-12-29T12:30:00Z' }
+      });
+    const headOverlap = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST014',
+        role: 'teen',
+        args: { session_id: 'S005', new_datetime: '2026-12-29T17:30:00+05:30' }
+      });
+    const tailOverlap = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST014',
+        role: 'teen',
+        args: { session_id: 'S005', new_datetime: '2026-12-29T18:30:00+05:30' }
+      });
+
+    for (const conflictRes of [exactUtcConflict, headOverlap, tailOverlap]) {
+      expect(conflictRes.status).toBe(400);
+      expect(conflictRes.body.error.code).toBe('invalid_request');
+      expect(conflictRes.body.error.message).not.toContain('ST007');
+      expect(conflictRes.body.error.message).not.toContain('S040');
+    }
+
+    // Cancelled S009 (M05 at 2026-12-23T18:00:00+05:30) does NOT block M05 for S005
+    const cancelledSlot = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST014',
+        role: 'teen',
+        args: { session_id: 'S005', new_datetime: '2026-12-23T18:00:00+05:30' }
+      });
+    expect(cancelledSlot.status).toBe(200);
+
+    // Adjacent right after S040 ends (18:45+05:30) is allowed for M05
+    const adjacentAfter = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST014',
+        role: 'teen',
+        args: { session_id: 'S005', new_datetime: '2026-12-29T18:45:00+05:30' }
+      });
+    expect(adjacentAfter.status).toBe(200);
+
+    // Shared coach C02 does NOT block different mentors: ST009 (C02) has S048 (M03) at 2026-12-24T16:00,
+    // so ST014 (also C02) with M05 CAN move S005 to 2026-12-24T16:00:00+05:30
+    const sharedCoachDifferentMentor = await request(app)
+      .post('/tools/reschedule_session')
+      .send({
+        caller_id: 'ST014',
+        role: 'teen',
+        args: { session_id: 'S005', new_datetime: '2026-12-24T16:00:00+05:30' }
+      });
+    expect(sharedCoachDifferentMentor.status).toBe(200);
+  });
 });

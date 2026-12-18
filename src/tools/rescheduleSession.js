@@ -88,7 +88,10 @@ async function rescheduleSession({ callerId, role, args }) {
       );
     }
 
-    const durationMin = Number(session.duration_min) || 45;
+    const durationMin =
+      Number.isFinite(Number(session.duration_min)) && Number(session.duration_min) > 0
+        ? Number(session.duration_min)
+        : 45;
     if (isSessionInWinterBreak(newStartMs, durationMin)) {
       throw invalidRequest(
         'Cannot reschedule to 30 December through 3 January due to the program winter break.'
@@ -108,7 +111,11 @@ async function rescheduleSession({ callerId, role, args }) {
       if (otherStartMs === null) {
         continue;
       }
-      const otherEndMs = otherStartMs + (Number(other.duration_min) || 45) * 60000;
+      const otherDurationMin =
+        Number.isFinite(Number(other.duration_min)) && Number(other.duration_min) > 0
+          ? Number(other.duration_min)
+          : 45;
+      const otherEndMs = otherStartMs + otherDurationMin * 60000;
       const overlaps = newStartMs < otherEndMs && otherStartMs < newEndMs;
       if (!overlaps) {
         continue;
@@ -121,6 +128,7 @@ async function rescheduleSession({ callerId, role, args }) {
         session.mentor_id &&
         other.mentor_id &&
         normalizeId(other.mentor_id) === normalizeId(session.mentor_id) &&
+        other.status === 'scheduled' &&
         otherStartMs >= nowMs
       ) {
         throw invalidRequest('The requested time conflicts with an existing session for the assigned mentor.');

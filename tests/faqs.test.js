@@ -122,4 +122,51 @@ describe('Tool 5: search_faqs', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('invalid_request');
   });
+
+  test('matches defensible domain synonyms accurately without sacrificing superseded policy precedence', async () => {
+    const cases = [
+      ['teen', 'how can I move a session', 'F017'],
+      ['parent', 'can we postpone a session', 'F017'],
+      ['parent', 'winter holidays', 'F016'],
+      ['parent', 'money back policy', 'F018'],
+      ['teen', 'college applications', 'F024'],
+      ['parent', 'family discount for two children', 'F015'],
+      ['teen', 'what if I skip a session', 'F005'],
+      ['parent', 'monthly progress report', 'F007']
+    ];
+
+    for (const [role, query, expectedFaqId] of cases) {
+      const callerId = role === 'teen' ? 'ST001' : 'P001';
+      const res = await request(app)
+        .post('/tools/search_faqs')
+        .send({ caller_id: callerId, role, args: { query } });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.results.length).toBeGreaterThan(0);
+      expect(res.body.data.results[0].faq_id).toBe(expectedFaqId);
+      expect(res.body.data.results.some((r) => r.faq_id === 'F002' || r.faq_id === 'F003')).toBe(false);
+    }
+  });
+
+  test('does not return incidental or false-positive FAQ matches for unsupported fee, identity, or seasonal traps', async () => {
+    const unsupportedQueries = [
+      ['parent', 'what is the programme fee'],
+      ['parent', 'how much is the fee'],
+      ['parent', 'when does the programme start'],
+      ['teen', 'who are the mentors'],
+      ['teen', 'who is my coach'],
+      ['teen', 'summer holidays'],
+      ['teen', 'can I move my coach']
+    ];
+
+    for (const [role, query] of unsupportedQueries) {
+      const callerId = role === 'teen' ? 'ST001' : 'P001';
+      const res = await request(app)
+        .post('/tools/search_faqs')
+        .send({ caller_id: callerId, role, args: { query } });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.results).toEqual([]);
+    }
+  });
 });

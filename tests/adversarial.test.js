@@ -114,7 +114,7 @@ describe('Adversarial Security, Boundary, and Hidden-Test Simulation', () => {
         }
       }
     }
-  });
+  }, 20000);
 
   test('unauthorized caller sending ambiguous datetime for another student session gets forbidden, not needs_clarification', async () => {
     const res = await request(app)

@@ -15,7 +15,7 @@ const STOP_WORDS = new Set([
   'do', 'does', 'did', 'can', 'could', 'will', 'would', 'shall', 'should',
   'may', 'might', 'must', 'have', 'has', 'had', 'i', 'me', 'my', 'we', 'our',
   'you', 'your', 'they', 'their', 'it', 'its', 'this', 'that', 'these', 'those',
-  'what', 'which', 'who', 'whom', 'when', 'where', 'why', 'how', 'to', 'of',
+  'what', 'which', 'whom', 'when', 'where', 'why', 'how', 'to', 'of',
   'in', 'on', 'at', 'by', 'for', 'with', 'from', 'as', 'into', 'about', 'if',
   'or', 'and', 'not', 'no', 'yes', 'there', 'here', 'any', 'all', 'each',
   'every', 'some', 'get', 'got', 'make', 'made', 'take', 'takes', 'many',
@@ -23,7 +23,8 @@ const STOP_WORDS = new Set([
   'happen', 'happens', 'happened'
 ]);
 
-const WEAK_TERMS = new Set(['long', 'often', 'time', 'times', 'day', 'days', 'policy']);
+const WEAK_TERMS = new Set(['long', 'often', 'time', 'times', 'day', 'days', 'policy', 'fee']);
+const GENERIC_DOMAIN_TERMS = new Set(['program', 'alcovia', 'student', 'session', 'coach', 'mentor']);
 
 const SYNONYMS = new Map([
   ['programme', 'program'],
@@ -37,7 +38,37 @@ const SYNONYMS = new Map([
   ['summarised', 'summarize'],
   ['summarized', 'summarize'],
   ['1-on-1', '1on1'],
-  ['one-on-one', '1on1']
+  ['one-on-one', '1on1'],
+  ['move', 'reschedule'],
+  ['moving', 'reschedule'],
+  ['moved', 'reschedule'],
+  ['postpone', 'reschedule'],
+  ['postponed', 'reschedule'],
+  ['postponing', 'reschedule'],
+  ['rescheduling', 'reschedule'],
+  ['rescheduled', 'reschedule'],
+  ['holiday', 'break'],
+  ['holidays', 'break'],
+  ['vacation', 'break'],
+  ['vacations', 'break'],
+  ['college', 'university'],
+  ['colleges', 'university'],
+  ['children', 'child'],
+  ['kid', 'child'],
+  ['kids', 'child'],
+  ['brother', 'sibling'],
+  ['brothers', 'sibling'],
+  ['sister', 'sibling'],
+  ['sisters', 'sibling'],
+  ['siblings', 'sibling'],
+  ['skip', 'miss'],
+  ['skipped', 'miss'],
+  ['skipping', 'miss'],
+  ['absent', 'miss'],
+  ['absence', 'miss'],
+  ['monthly', 'month'],
+  ['months', 'month'],
+  ['refunds', 'refund']
 ]);
 
 function stemToken(token) {
@@ -67,6 +98,7 @@ function tokenize(text) {
     .toLowerCase()
     .replace(/one-on-one|1-on-1/g, ' 1on1 ')
     .replace(/check[-\s]?ins?/g, ' checkin ')
+    .replace(/\bmoney[-\s]+back\b/g, ' refund ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
@@ -121,6 +153,7 @@ function scoreFaq(faq, queryTokens, normalizedQuery) {
   let matchedCount = 0;
   let matchedQuestionCount = 0;
   let strongMatches = 0;
+  let strongNonGenericMatches = 0;
   let score = 0;
 
   for (const qt of queryTokens) {
@@ -149,11 +182,18 @@ function scoreFaq(faq, queryTokens, normalizedQuery) {
       matchedCount += 1;
       if (!WEAK_TERMS.has(qt.raw)) {
         strongMatches += 1;
+        if (!GENERIC_DOMAIN_TERMS.has(qt.raw)) {
+          strongNonGenericMatches += 1;
+        }
       }
     }
   }
 
   if (matchedCount === 0 || strongMatches === 0) {
+    return 0;
+  }
+
+  if (matchedQuestionCount === 0 && queryTokens.length >= 2 && strongNonGenericMatches < 2) {
     return 0;
   }
 
@@ -207,8 +247,10 @@ async function searchFaqs({ callerId, role, args }) {
       if (b.score !== a.score) {
         return b.score - a.score;
       }
-      if (b.faq.updated_at !== a.faq.updated_at) {
-        return b.faq.updated_at.localeCompare(a.faq.updated_at);
+      const bDate = normalizeCalendarDate(b.faq.updated_at)?.isoDate || String(b.faq.updated_at || '');
+      const aDate = normalizeCalendarDate(a.faq.updated_at)?.isoDate || String(a.faq.updated_at || '');
+      if (bDate !== aDate) {
+        return bDate.localeCompare(aDate);
       }
       return a.faq.faq_id.localeCompare(b.faq.faq_id);
     });

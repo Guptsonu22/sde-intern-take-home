@@ -190,4 +190,28 @@ describe('GET /tools Discovery, Descriptions, and JSON Schema Validation', () =>
     expect(byName.get('log_feedback').description).toMatch(/verbatim/i);
     expect(byName.get('log_feedback').description).toMatch(/no email or notification/i);
   });
+
+  test('preserves exact documented GET /tools JSON response envelope { ok: true, data: { tools: [...] } } and all eight tool keys', async () => {
+    const res = await request(app).get('/tools');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(Object.keys(res.body).sort()).toEqual(['data', 'ok']);
+    expect(res.body.ok).toBe(true);
+    expect(Array.isArray(res.body.data)).toBe(false);
+    expect(Object.keys(res.body.data)).toEqual(['tools']);
+    expect(res.body.data.tools.map((t) => t.name)).toEqual([
+      'list_students',
+      'get_roadmap',
+      'list_sessions',
+      'get_progress',
+      'search_faqs',
+      'reschedule_session',
+      'escalate_to_coach',
+      'log_feedback'
+    ]);
+    for (const tool of res.body.data.tools) {
+      expect(Object.keys(tool).sort()).toEqual(['description', 'input_schema', 'name']);
+    }
+  });
 });
