@@ -10,7 +10,7 @@
 
 - **Authorization Model:** Centralized deny-by-default relationship checks (`src/services/authorizationService.js`) enforced in code before reading student records or mutating state across all student-scoped tools (`list_students`, `get_roadmap`, `list_sessions`, `get_progress`, `reschedule_session`, `escalate_to_coach`, `log_feedback`).
 - **Privacy Controls:** `internal_note` fields on sessions (`S010` prompt-injection payload, `S012` family conflict note) are stripped for `teen` and `parent` callers and exposed only to the student's assigned `coach`. Internal FAQs (`F020`, `F021`, `audience: "internal"`) are visible only to authenticated coaches (`coach`). Error responses omit stack traces, filesystem paths, and family PII.
-- **Verification Evidence:** Verified across `tests/security.test.js`, `tests/adversarial.test.js` (including an exhaustive `495`-combination RBAC matrix), `tests/edge_branches.test.js`, and isolated mutation testing (`6/6` critical security/policy mutants killed, `0` survived).
+- **Verification Evidence:** Verified across `tests/security.test.js`, `tests/adversarial.test.js` (including an exhaustive `495`-combination RBAC matrix), `tests/edge_branches.test.js`, and isolated mutation testing (`7/7` critical security/policy mutants killed, `0` survived).
 
 ---
 
@@ -33,16 +33,17 @@
 
 ## 3. Mutation Testing Proof of Security & Business Controls
 
-Running isolated mutation testing (`task-562`, temporary copy with workspace symlinked dependencies, full Jest suite run with `--bail` against each mutant) killed **6 / 6** targeted security and policy mutations (`0` survived):
+Running isolated mutation testing (`task-707`, temporary copy with workspace junctioned `node_modules`, full Jest suite run with `--bail` against each mutant) killed **7 / 7** targeted security and policy mutations (`0` survived):
 
 | Mutant ID | Targeted Control Bypassed | Outcome | First Failing Suite |
 |---|---|---|---|
-| **M1** | Bypass student authorization check in `src/services/authorizationService.js` | **KILLED** | `tests/security.test.js` |
-| **M2** | Bypass `role === 'coach'` guard for `internal_note` in `src/tools/listSessions.js` | **KILLED** | `tests/security.test.js` |
+| **M1** | Bypass student authorization check in `src/services/authorizationService.js` | **KILLED** | `tests/reschedule.test.js` |
+| **M2** | Bypass `role === 'coach'` guard for `internal_note` in `src/tools/listSessions.js` | **KILLED** | `tests/reschedule.test.js` |
 | **M3** | Set `minNoticeMs = 0` in `src/tools/rescheduleSession.js` | **KILLED** | `tests/reschedule.test.js` |
-| **M4** | Raise monthly reschedule cap to `999` in `src/tools/rescheduleSession.js` | **KILLED** | `tests/security.test.js` |
+| **M4** | Raise monthly reschedule cap to `999` in `src/tools/rescheduleSession.js` | **KILLED** | `tests/reschedule.test.js` |
 | **M5** | Disable `isSessionInWinterBreak` check in `src/tools/rescheduleSession.js` | **KILLED** | `tests/reschedule.test.js` |
 | **M6** | Expose `audience === 'internal'` FAQs to all roles in `src/tools/searchFaqs.js` | **KILLED** | `tests/faqs.test.js` |
+| **M7** | Bypass `GENERIC_DOMAIN_TERMS` multi-token answer-only guard in `src/tools/searchFaqs.js` | **KILLED** | `tests/faqs.test.js` |
 
 ---
 
